@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Phone</string>
+    <string name="svc_desc">Detects the volume button shortcut (even with the screen off) to start the fake call. It does not read or collect anything else.</string>
+</resources>
