@@ -14,19 +14,18 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.Toast
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,23 +58,16 @@ class MainActivity : AppCompatActivity() {
         }
         if (missing.isNotEmpty()) askPerms.launch(missing.toTypedArray())
 
-        val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
-            .build()
-
         with(web.settings) {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false
         }
+        WebView.setWebContentsDebuggingEnabled(true)
         web.setBackgroundColor(0xFF000000.toInt())
 
         web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView, request: WebResourceRequest
-            ): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
-
             override fun onPageFinished(view: WebView, url: String) {
                 pageReady = true
                 if (pendingCall) {
@@ -87,6 +79,13 @@ class MainActivity : AppCompatActivity() {
         web.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread { request.grant(request.resources) }
+            }
+
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    Toast.makeText(this@MainActivity, "JS error: " + m.message(), Toast.LENGTH_LONG).show()
+                }
+                return true
             }
 
             override fun onShowFileChooser(
@@ -104,7 +103,23 @@ class MainActivity : AppCompatActivity() {
             }
         }
         web.addJavascriptInterface(Bridge(), "Android")
-        web.loadUrl("https://appassets.androidx.net/assets/index.html")
+        val html = try {
+            assets.open("index.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (e: Exception) {
+            null
+        }
+        if (html != null) {
+            web.loadDataWithBaseURL(
+                "https://appassets.androidx.net/assets/index.html", html,
+                "text/html", "UTF-8", null
+            )
+        } else {
+            web.loadData(
+                "<body style='background:#000;color:#fff;font:18px sans-serif;padding:24px'>" +
+                    "index.html is missing from app/src/main/assets/</body>",
+                "text/html", "UTF-8"
+            )
+        }
         handleIntent(intent)
     }
 
